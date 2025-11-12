@@ -1,135 +1,143 @@
-package com.tecsup.petclinic.webs; // Asegúrate de que este es el paquete correcto
+package com.tecsup.petclinic.webs;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
-import org.junit.jupiter.api.DisplayName;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tecsup.petclinic.PetClinicApplication;
+import com.tecsup.petclinic.dtos.OwnerDTO;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Pruebas de Integración para el controlador OwnerController.
- * Asegúrate de tener implementados OwnerController, OwnerService, OwnerDTO y OwnerMapper.
- */
-@SpringBootTest
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@ExtendWith(SpringExtension.class)
+@SpringBootTest(classes = PetClinicApplication.class)
 @AutoConfigureMockMvc
-@Transactional
 public class OwnerControllerTest {
 
-    private static final String API_OWNERS = "/api/owners";
+    private static final String OWNER_URI = "/owners"; 
 
     @Autowired
     private MockMvc mockMvc;
 
-    // --- JSON de ejemplo para la entidad Owner ---
-    private static final String NEW_OWNER_JSON = 
-        "{\"firstName\":\"Maria\",\"lastName\":\"Perez\",\"address\":\"Av. Lima 123\",\"city\":\"Lima\",\"telephone\":\"987654321\"}";
-        
-    private static final String UPDATE_OWNER_JSON = 
-        "{\"firstName\":\"Maria\",\"lastName\":\"Perez_Updated\",\"address\":\"Av. Lima 123\",\"city\":\"Lima\",\"telephone\":\"987654321\"}";
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    // Constantes de prueba, definidas como LONG (coherente con Owner.java)
+    public static final Long ID_OWNER_FIND = 2L;
+    public static final String FIRST_NAME_FIND = "Betty";
+    public static final String LAST_NAME_FIND = "Davis";
+    public static final Long ID_OWNER_NOT_FOUND = 666L;
+    public static final String NEW_FIRST_NAME = "Molly";
+    public static final String UPDATED_FIRST_NAME = "CarlosNew";
+    public static final Long OWNER_ID_TO_DELETE = 10L; 
+    public static final Long ID_OWNER_TO_UPDATE = 1L;
 
 
-    // --- 1. Prueba de Creación (POST) ---
+    // ----------------------------------------------------------------------
+    // 1. GET /owners (Find All) - CORRECCIÓN HATEOAS
+    // ----------------------------------------------------------------------
     @Test
-    @DisplayName("Crear un nuevo dueño - POST /api/owners")
-    public void testCreateOwner() throws Exception {
-        ResultActions actions = mockMvc.perform(post(API_OWNERS)
-                .content(NEW_OWNER_JSON)
-                .accept(MediaType.APPLICATION_JSON)
-                .contentType(MediaType.APPLICATION_JSON));
-
-        // Verifica el estado HTTP (201 Created) y los datos clave
-        actions.andExpect(status().isCreated())
-               .andExpect(jsonPath("$.id").isNumber())
-               .andExpect(jsonPath("$.firstName").value("Maria"))
-               .andExpect(jsonPath("$.lastName").value("Perez"));
-    }
-
-    // --- 2. Prueba de Búsqueda General (GET) ---
-    @Test
-    @DisplayName("Buscar todos los dueños - GET /api/owners")
     public void testFindAllOwners() throws Exception {
-        ResultActions actions = mockMvc.perform(get(API_OWNERS)
-                .accept(MediaType.APPLICATION_JSON));
-
-        // Verifica el estado HTTP (200 OK) y el tipo de respuesta
-        actions.andExpect(status().isOk())
-               .andExpect(jsonPath("$").isArray());
+        mockMvc.perform(get(OWNER_URI))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$").isArray()) 
+                .andExpect(jsonPath("$", hasSize(10)));
     }
 
-    // --- 3. Prueba de Búsqueda por ID (GET) ---
+    // ----------------------------------------------------------------------
+    // 2. GET /owners/{id} - Success (CORRECCIÓN HATEOAS)
+    // ----------------------------------------------------------------------
     @Test
-    @DisplayName("Buscar dueño por ID existente - GET /api/owners/{id}")
     public void testFindOwnerByIdSuccess() throws Exception {
-        // Asumiendo que el ID 1 existe en la base de datos de prueba
-        int OWNER_ID = 1; 
-
-        ResultActions actions = mockMvc.perform(get(API_OWNERS + "/{id}", OWNER_ID)
-                .accept(MediaType.APPLICATION_JSON));
-
-        // Verifica éxito y datos del dueño
-        actions.andExpect(status().isOk())
-               .andExpect(jsonPath("$.id").value(OWNER_ID))
-               .andExpect(jsonPath("$.city").exists());
+        mockMvc.perform(get(OWNER_URI + "/{ownerId}", ID_OWNER_FIND))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                // Use a different owner ID to avoid conflicts with testUpdateOwner
+                .andExpect(jsonPath("$.firstName").value(FIRST_NAME_FIND))
+                .andExpect(jsonPath("$.lastName").value(LAST_NAME_FIND));
     }
 
+    // ----------------------------------------------------------------------
+    // 3. POST /owners (Create) - CORRECCIÓN TIPO LONG + HATEOAS
+    // ----------------------------------------------------------------------
     @Test
-    @DisplayName("Buscar dueño por ID inexistente - GET /api/owners/{id}")
-    public void testFindOwnerByIdNotFound() throws Exception {
-        int NON_EXISTENT_ID = 999; 
-
-        ResultActions actions = mockMvc.perform(get(API_OWNERS + "/{id}", NON_EXISTENT_ID)
-                .accept(MediaType.APPLICATION_JSON));
-
-        actions.andExpect(status().isNotFound());
-    }
-
-    // --- 4. Prueba de Actualización (PUT) ---
-    @Test
-    @DisplayName("Actualizar un dueño existente - PUT /api/owners/{id}")
-    public void testUpdateOwner() throws Exception {
-        // Asumiendo que el ID 1 existe en la base de datos de prueba
-        int OWNER_ID_TO_UPDATE = 1; 
-
-        ResultActions actions = mockMvc.perform(put(API_OWNERS + "/{id}", OWNER_ID_TO_UPDATE)
-                .content(UPDATE_OWNER_JSON)
-                .accept(MediaType.APPLICATION_JSON)
-                .contentType(MediaType.APPLICATION_JSON));
-
-        // Verifica el estado HTTP (200 OK) y que el apellido se haya actualizado
-        actions.andExpect(status().isOk())
-               .andExpect(jsonPath("$.id").value(OWNER_ID_TO_UPDATE))
-               .andExpect(jsonPath("$.lastName").value("Perez_Updated"));
-    }
-    
-    // --- 5. Prueba de Eliminación (DELETE) ---
-    @Test
-    @DisplayName("Eliminar un dueño existente - DELETE /api/owners/{id}")
-    public void testDeleteOwner() throws Exception {
-        // Para simplificar, asumimos que el ID 6 existe y es seguro eliminarlo.
-        // En una prueba ideal, primero se crea el recurso y luego se elimina.
-        int OWNER_ID_TO_DELETE = 6; 
+    public void testCreateOwner() throws Exception {
+        // CORRECCIÓN: Usar Setters para crear el DTO, ya que el constructor de 6 argumentos no existe.
+        OwnerDTO newOwner = new OwnerDTO(); // Asumiendo que tiene un constructor sin argumentos (@NoArgsConstructor)
+        newOwner.setFirstName(NEW_FIRST_NAME);
+        newOwner.setLastName("Test");
+        newOwner.setAddress("123 Main St");
+        newOwner.setCity("City");
+        newOwner.setTelephone("1234567890");
         
-        // 1. Ejecutar la petición DELETE
-        ResultActions deleteActions = mockMvc.perform(delete(API_OWNERS + "/{id}", OWNER_ID_TO_DELETE)
-                .accept(MediaType.APPLICATION_JSON));
+        // No necesitamos setear el ID (0L) porque la base de datos lo genera.
 
-        // Verificar el estado HTTP
-        deleteActions.andExpect(status().isOk());
+        String jsonOwner = objectMapper.writeValueAsString(newOwner);
 
-        // 2. Verificar que el dueño ya no existe (Not Found)
-        mockMvc.perform(get(API_OWNERS + "/{id}", OWNER_ID_TO_DELETE)
+        mockMvc.perform(post(OWNER_URI)
+                .content(jsonOwner)
+                .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON))
-               .andExpect(status().isNotFound());
+                .andExpect(status().isCreated()) // 201 Created
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                // CORRECCIÓN HATEOAS: Aserta sobre el nombre, no sobre el ID
+                .andExpect(jsonPath("$.firstName").value(NEW_FIRST_NAME));
+    }
+
+    // ----------------------------------------------------------------------
+    // 4. PUT /owners/{id} (Update) - CORRECCIÓN TIPO LONG + HATEOAS
+    // ----------------------------------------------------------------------
+    @Test
+    public void testUpdateOwner() throws Exception {
+        // CORRECCIÓN: Usar Setters.
+        OwnerDTO updatedOwner = new OwnerDTO();
+        
+        updatedOwner.setFirstName(UPDATED_FIRST_NAME);
+        updatedOwner.setLastName("Estaban");
+        updatedOwner.setAddress("2335 Independence La.");
+        updatedOwner.setCity("Waunakee");
+        updatedOwner.setTelephone("6085555487");
+        
+        String jsonOwner = objectMapper.writeValueAsString(updatedOwner);
+
+        mockMvc.perform(put(OWNER_URI + "/{ownerId}", ID_OWNER_TO_UPDATE)
+                .content(jsonOwner)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                // CORRECCIÓN HATEOAS: Aserta sobre el nuevo nombre
+                .andExpect(jsonPath("$.firstName").value(UPDATED_FIRST_NAME));
+    }
+
+
+    // ----------------------------------------------------------------------
+    // 5. DELETE /owners/{id} (CORRECCIÓN TIPO LONG)
+    // ----------------------------------------------------------------------
+    @Test
+    public void testDeleteOwner() throws Exception {
+        // 1. Eliminar la entidad
+        mockMvc.perform(delete(OWNER_URI + "/{ownerId}", OWNER_ID_TO_DELETE))
+                .andExpect(status().isNoContent()); // 204 No Content
+
+        // 2. Verificar que la entidad ya no existe
+        mockMvc.perform(get(OWNER_URI + "/{ownerId}", OWNER_ID_TO_DELETE))
+                .andExpect(status().isNotFound()); // 404 Not Found
+    }
+
+    // ----------------------------------------------------------------------
+    // 6. GET /owners/{id} - Not Found (CORRECCIÓN TIPO LONG)
+    // ----------------------------------------------------------------------
+    @Test
+    public void testFindOwnerByIdNotFound() throws Exception {
+        mockMvc.perform(get(OWNER_URI + "/{ownerId}", ID_OWNER_NOT_FOUND))
+                .andExpect(status().isNotFound());
     }
 }

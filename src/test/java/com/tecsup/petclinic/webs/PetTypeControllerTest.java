@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-public class TypesControllerTest {
+public class PetTypeControllerTest {
 
     private static final String API_TYPES = "/api/types";
 
